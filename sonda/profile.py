@@ -79,5 +79,8 @@ def affinities() -> dict[str, GenreAffinity]:
     return out
 
 
-def known_genres(threshold: float = KNOWN_THRESHOLD) -> set[str]:
-    return {g for g, a in affinities().items() if a.coverage >= threshold}
+def known_genres(threshold: float = KNOWN_THRESHOLD, min_artists: int = 3) -> set[str]:
+    """Un genero donde ya escuchas 3 o mas artistas no es un descubrimiento, aunque su
+    cobertura ponderada sea baja porque el genero tiene cientos de artistas."""
+    return {g for g, a in affinities().items()
+            if a.coverage >= threshold or a.n_artists >= min_artists}

@@ -205,6 +205,7 @@ def next_cmd(
     seed: int = typer.Option(None, help="Semilla para reproducir la eleccion"),
     rarity: float = typer.Option(0.35, help="Peso de la rareza"),
     novelty: float = typer.Option(0.25, help="Peso de la novedad"),
+    min_rarity: float = typer.Option(0.5, help="Filtro duro: 0 admite mainstream, 1 solo rarezas"),
     show: int = typer.Option(8, help="Cuantos candidatos mostrar"),
 ) -> None:
     """Calcula el genero de la semana (sin guardarlo todavia)."""
@@ -221,7 +222,7 @@ def next_cmd(
                   f"{stats['implicitos']} senales implicitas[/dim]\n")
 
     cands = select.pick(space, post, rarity_weight=rarity, novelty_weight=novelty,
-                        seed=seed, n_candidates=show)
+                        min_rarity=min_rarity, seed=seed, n_candidates=show)
     if not cands:
         console.print("[red]Sin candidatos.[/red]")
         raise typer.Exit(1)

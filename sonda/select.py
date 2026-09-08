@@ -18,6 +18,7 @@ import json
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.spatial.distance import cdist
 
 from . import features, model, profile
 from .db import connect
@@ -82,11 +83,18 @@ def excluded() -> set[str]:
 
 
 def pick(space: features.GenreSpace, post: model.Posterior, *, rarity_weight: float = 0.35,
-         novelty_weight: float = 0.25, seed: int | None = None,
+         novelty_weight: float = 0.25, min_rarity: float = 0.5, seed: int | None = None,
          n_candidates: int = 10) -> list[Candidate]:
+    """min_rarity es un filtro DURO, no una preferencia.
+
+    Un termino suave de rareza no basta: la utilidad esperada siempre tira hacia generos
+    grandes y bien conectados, y el resultado era recomendar "metal" y "thrash metal".
+    Si el proposito es descubrir, lo mainstream no deberia ni entrar en la lista.
+    """
     rng = np.random.default_rng(seed)
     skip = excluded()
-    mask = np.array([n not in skip for n in space.names])
+    mask = np.array([n not in skip and space.rarity[i] >= min_rarity
+                     for i, n in enumerate(space.names)])
     if not mask.any():
         return []
 
@@ -97,12 +105,14 @@ def pick(space: features.GenreSpace, post: model.Posterior, *, rarity_weight: fl
     utility = X @ w_sample
     mean, sd = post.predict(X)
 
-    # novedad: distancia al centroide de lo que ya escuchas
+    # Novedad: distancia al genero conocido MAS CERCANO. Medirla contra el centroide de
+    # todo lo que escuchas no dice nada: el centroide de 1.161 generos cae en un punto medio
+    # que no corresponde a ninguna musica real, y entonces "metal" sale tan novedoso como
+    # el gamelan. Lo que importa es si hay algo parecido en tu biblioteca.
     affs = profile.affinities()
     known_idx = [space.index[g] for g in affs if g in space.index]
     if known_idx:
-        centroid = space.matrix[known_idx].mean(axis=0)
-        dist = np.linalg.norm(X - centroid, axis=1)
+        dist = cdist(X, space.matrix[known_idx]).min(axis=1)
         novelty = (dist - dist.min()) / max(np.ptp(dist), 1e-9)
     else:
         novelty = np.zeros(len(idx))
@@ -138,7 +148,7 @@ def _nearest_known(space: features.GenreSpace, genre: str, affs: dict, n: int = 
     if genre not in space.index or not affs:
         return []
     v = space.vec(genre)
-    known = [(g, space.index[g]) for g in affs if g in space.index]
+    known = [(g, space.index[g]) for g in affs if g in space.index and g != genre]
     if not known:
         return []
     d = np.linalg.norm(space.matrix[[i for _, i in known]] - v, axis=1)
