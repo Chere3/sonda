@@ -1,5 +1,20 @@
+# Python
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Swift / macOS
+.build/
+*.xcuserstate
+.DS_Store
+macapp/dist/
+
+# Datos locales del usuario (nunca deben salir del equipo)
 data/
+*.db
