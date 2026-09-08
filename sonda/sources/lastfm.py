@@ -3,7 +3,7 @@ para datos publicos): https://www.last.fm/api/account/create
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 
@@ -37,7 +37,7 @@ def _call(method: str, **params) -> dict:
 
 def import_top_artists(user: str, limit: int = 1000) -> int:
     """Top artists de varios periodos. `overall` da el gusto de fondo; `3month` el actual."""
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     rows = []
     for period in PERIODS:
         data = _call("user.getTopArtists", user=user, period=period, limit=limit)

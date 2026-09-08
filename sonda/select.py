@@ -53,7 +53,9 @@ def training_set(space: features.GenreSpace) -> tuple[np.ndarray, np.ndarray, np
         i = space.index.get(row["genre"])
         if i is None:
             continue
-        X.append(space.matrix[i]); y.append(float(row["r"])); w.append(1.0)
+        X.append(space.matrix[i])
+        y.append(float(row["r"]))
+        w.append(1.0)
         used.add(row["genre"])
 
     affs = profile.affinities()

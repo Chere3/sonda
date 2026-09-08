@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    name: lint + tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Preparar entorno
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+
+      - name: Ruff
+        run: .venv/bin/python -m ruff check sonda tests
+
+      - name: Tests
+        run: .venv/bin/python -m pytest tests --cov=sonda --cov-report=term-missing
+
+  swift:
+    name: app de macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar Sonda.app
+        run: swift build -c release --package-path macapp/SondaApp

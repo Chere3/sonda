@@ -63,17 +63,17 @@ def build(n_latent: int = N_LATENT) -> GenreSpace:
     rarity = 1.0 - rank                                        # ...invertido: 1 = mas raro
 
     # --- matriz genero x artista, TF-IDF ---
-    artists = sorted({l["artist"] for l in links})
+    artists = sorted({link["artist"] for link in links})
     a_index = {a: i for i, a in enumerate(artists)}
     rows, cols, vals = [], [], []
-    for l in links:
-        gi = index.get(l["genre"])
+    for link in links:
+        gi = index.get(link["genre"])
         if gi is None:
             continue
         rows.append(gi)
-        cols.append(a_index[l["artist"]])
+        cols.append(a_index[link["artist"]])
         # un artista muy representativo del genero (rank bajo) pesa mas
-        vals.append(1.0 / math.log(2.0 + l["rank"]))
+        vals.append(1.0 / math.log(2.0 + link["rank"]))
 
     latent = np.zeros((len(names), 0))
     if vals:

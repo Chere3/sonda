@@ -60,8 +60,8 @@ def affinities() -> dict[str, GenreAffinity]:
     counts: dict[str, int] = {}
     tops: dict[str, list[tuple[float, str]]] = {}
 
-    for l in links:
-        g, a, rank = l["genre"], l["artist"], l["rank"]
+    for link in links:
+        g, a, rank = link["genre"], link["artist"], link["rank"]
         w = 1.0 / math.log(2.0 + rank)      # los artistas centrales definen mas el genero
         totals[g] = totals.get(g, 0.0) + w
         aff = heard.get(norm(a))

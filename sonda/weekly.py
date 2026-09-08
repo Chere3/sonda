@@ -8,7 +8,7 @@ lo que un buscador crea que significa la etiqueta.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from .db import connect
 
@@ -64,7 +64,7 @@ def record(genre: str, reason: str, spotify_url: str | None = None,
                  spotify_url=excluded.spotify_url, ytmusic_url=excluded.ytmusic_url,
                  status=excluded.status""",
             (ws, genre, reason, dossier, spotify_url, ytmusic_url, "delivered",
-             datetime.now(timezone.utc).isoformat()))
+             datetime.now(UTC).isoformat()))
     return ws
 
 
@@ -115,7 +115,7 @@ def run(genre: str | None = None, *, n_artists: int = 22, per_artist: int = 2,
             return {"skipped": True, "week": ws}
 
     space = features.load() if features.EMBED_PATH.exists() else features.build()
-    X, y, w, stats = select.training_set(space)
+    X, y, w, _stats = select.training_set(space)
     post = model.fit(X, y, w) if len(y) else model.fit(np.zeros((0, space.matrix.shape[1])), np.zeros(0))
 
     if genre:

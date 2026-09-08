@@ -1,0 +1,15 @@
+name: Proponer una idea
+description: Una fuente de datos, una mejora del modelo, otra plataforma
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué propones
+    validations:
+      required: true
+  - type: textarea
+    id: por-que
+    attributes:
+      label: Por qué mejoraría el descubrimiento
+      description: Lo que más interesa son ideas que hagan las recomendaciones más raras y más certeras.

@@ -8,8 +8,7 @@ El token se guarda en ~/.sonda/ytmusic_oauth.json y se refresca solo.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import UTC, datetime
 
 from ..config import HOME, ensure_dirs, secret, set_secret
 from ..db import connect
@@ -104,7 +103,7 @@ def client():
 def import_history() -> int:
     """Historial reciente de reproduccion como senal implicita."""
     yt = client()
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     rows = []
     for item in yt.get_history():
         for a in item.get("artists") or []:

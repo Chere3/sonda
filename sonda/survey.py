@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC
 
 import httpx
 import numpy as np
@@ -88,10 +89,10 @@ def play(url: str) -> subprocess.Popen | None:
 
 
 def record(genre: str, rating: float) -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     with connect() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO ratings (genre, rating, source, note, created_at) "
             "VALUES (?,?,?,?,?)",
-            (genre, rating, "survey", None, datetime.now(timezone.utc).isoformat()))
+            (genre, rating, "survey", None, datetime.now(UTC).isoformat()))

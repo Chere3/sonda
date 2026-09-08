@@ -1,0 +1,30 @@
+name: Reportar un fallo
+description: Algo no funciona como debería
+labels: ["bug"]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Incluye el comando exacto y el error completo si lo hay.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas que pasara
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de macOS y salida de `sonda status`
+  - type: checkboxes
+    id: apis
+    attributes:
+      label: ¿Puede ser una API que cambió?
+      description: >
+        Spotify ha retirado varios endpoints sin aviso. Si el fallo es al crear playlists
+        o al leer tu historial, marca esto y dinos qué código HTTP devolvió.
+      options:
+        - label: El fallo viene de Spotify, Last.fm o YouTube Music

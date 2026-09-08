@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.parse
 import webbrowser
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 
@@ -43,7 +43,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     code: str | None = None
     error: str | None = None
 
-    def do_GET(self):  # noqa: N802
+    def do_GET(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         _Handler.code = q.get("code", [None])[0]
         _Handler.error = q.get("error", [None])[0]
@@ -159,7 +159,7 @@ def me() -> dict:
 
 def import_profile() -> dict:
     """Top artists y tracks en los tres horizontes + escuchas recientes."""
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     rows: list[tuple] = []
     counts = {}
 

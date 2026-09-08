@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC
 
 import typer
 from rich.console import Console
@@ -242,7 +243,7 @@ app.command("next")(next_cmd)
 def rate(genre: str, rating: float = typer.Argument(..., help="-1.0 (odio) a 1.0 (amor)"),
          note: str = typer.Option("", help="Por que")) -> None:
     """Califica un genero. Cada rating reajusta el modelo."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     if not -1.0 <= rating <= 1.0:
         raise typer.BadParameter("El rating va de -1.0 a 1.0")
@@ -253,7 +254,7 @@ def rate(genre: str, rating: float = typer.Argument(..., help="-1.0 (odio) a 1.0
             raise typer.Exit(1)
         conn.execute(
             "INSERT OR REPLACE INTO ratings (genre, rating, source, note, created_at) VALUES (?,?,?,?,?)",
-            (genre, rating, "manual", note or None, datetime.now(timezone.utc).isoformat()),
+            (genre, rating, "manual", note or None, datetime.now(UTC).isoformat()),
         )
     console.print(f"[green]Anotado[/green] · {genre} = {rating:+.1f}")
 
@@ -297,7 +298,8 @@ def survey(
     no_audio: bool = typer.Option(False, help="No reproducir los previews"),
 ) -> None:
     """Calibracion: escucha 30s de generos que cubren todo el mapa y califica."""
-    from . import features, profile, survey as sv
+    from . import features, profile
+    from . import survey as sv
 
     space = features.load() if features.EMBED_PATH.exists() else features.build()
     with db.connect() as conn:
@@ -442,9 +444,9 @@ def run_week(
     except Exception as e:
         if json_out:
             print(_json.dumps({"error": str(e)}))
-            raise typer.Exit(1)
+            raise typer.Exit(1) from e
         console.print(f"[red]Falló:[/red] {e}")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
     if json_out:
         print(_json.dumps(res, ensure_ascii=False))
     elif not res.get("skipped"):
