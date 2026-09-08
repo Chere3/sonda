@@ -38,13 +38,19 @@ class Posterior:
 
 
 def fit(X: np.ndarray, y: np.ndarray, weights: np.ndarray | None = None,
-        alpha: float = 1.0, beta: float = 4.0) -> Posterior:
+        alpha: float | None = None, beta: float = 4.0) -> Posterior:
     """Ajusta el posterior. `weights` pondera cada observacion (confianza).
 
     Los ratings explicitos valen 1.0; la senal implicita del historial vale menos, porque
     "escucho mucho a este artista" es evidencia mas debil que "califique este genero".
     """
     d = X.shape[1]
+    # alpha = d deja el prior calibrado a la escala de los ratings: con features
+    # estandarizadas, E[(w.x)^2] = ||x||^2 / alpha ~ d/alpha = 1, que es justo el rango
+    # de y en [-1, 1]. Con alpha=1 el modelo cree a priori en ratings de +-8 y extrapola
+    # a lo loco fuera de la region donde tiene datos.
+    if alpha is None:
+        alpha = float(d)
     if len(y) == 0:
         return Posterior(np.zeros(d), np.eye(d) / alpha, alpha, beta, 0)
 

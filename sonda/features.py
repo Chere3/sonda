@@ -103,11 +103,17 @@ def build(n_latent: int = N_LATENT) -> GenreSpace:
     return GenreSpace(names=names, matrix=matrix, rarity=rarity, dim_labels=labels, index=index)
 
 
-def _standardize(a: np.ndarray) -> np.ndarray:
+def _standardize(a: np.ndarray, clip: float = 4.0) -> np.ndarray:
+    """Estandariza y recorta a +-clip desviaciones.
+
+    Sin el recorte, los generos mas atipicos (pocos artistas, rincones del mapa) salen con
+    normas enormes, y la varianza predictiva del modelo -- que es cuadratica en la norma --
+    se dispara justo en los candidatos raros que mas nos interesan.
+    """
     mu = a.mean(axis=0)
     sd = a.std(axis=0)
     sd[sd == 0] = 1.0
-    return (a - mu) / sd
+    return np.clip((a - mu) / sd, -clip, clip)
 
 
 def save(space: GenreSpace) -> None:

@@ -7,6 +7,7 @@ El token se guarda en ~/.sonda/ytmusic_oauth.json y se refresca solo.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,16 +21,50 @@ class YTMusicError(RuntimeError):
     pass
 
 
-def setup(client_id: str, client_secret: str, open_browser: bool = True) -> None:
-    """Flujo de dispositivo: imprime un codigo que pegas en google.com/device."""
-    from ytmusicapi.setup import setup_oauth
+def request_device_code(client_id: str) -> dict:
+    """Paso 1 del device flow: pide el codigo que el usuario teclea en google.com/device.
+
+    Implementado a mano en vez de usar ytmusicapi.setup_oauth porque aquel llama a input()
+    y revienta con EOFError cuando no hay terminal interactiva.
+    """
+    import httpx
+    from ytmusicapi.constants import OAUTH_CODE_URL, OAUTH_SCOPE, OAUTH_USER_AGENT
+
+    resp = httpx.post(OAUTH_CODE_URL, json={"client_id": client_id, "scope": OAUTH_SCOPE},
+                      headers={"User-Agent": OAUTH_USER_AGENT}, timeout=30)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def poll_for_token(client_id: str, client_secret: str, device_code: str,
+                   interval: int = 5, timeout: int = 900) -> None:
+    """Paso 2: espera a que autorices en el navegador y guarda el token."""
+    import time
+
+    import httpx
+    from ytmusicapi.constants import OAUTH_TOKEN_URL, OAUTH_USER_AGENT
 
     ensure_dirs()
-    setup_oauth(client_id=client_id, client_secret=client_secret,
-                filepath=str(OAUTH_PATH), open_browser=open_browser)
-    set_secret("ytmusic_client_id", client_id)
-    set_secret("ytmusic_client_secret", client_secret)
-    OAUTH_PATH.chmod(0o600)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        resp = httpx.post(OAUTH_TOKEN_URL, json={
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "device_code": device_code,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        }, headers={"User-Agent": OAUTH_USER_AGENT}, timeout=30)
+        data = resp.json()
+        if "access_token" in data:
+            data["expires_at"] = int(time.time()) + int(data.get("expires_in", 3600))
+            OAUTH_PATH.write_text(json.dumps(data, indent=1))
+            OAUTH_PATH.chmod(0o600)
+            set_secret("ytmusic_client_id", client_id)
+            set_secret("ytmusic_client_secret", client_secret)
+            return
+        if data.get("error") not in ("authorization_pending", "slow_down"):
+            raise YTMusicError(f"Google devolvio: {data.get('error')} {data.get('error_description','')}")
+        time.sleep(interval + (5 if data.get("error") == "slow_down" else 0))
+    raise YTMusicError("Se agoto el tiempo esperando la autorizacion.")
 
 
 def client():
