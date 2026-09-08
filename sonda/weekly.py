@@ -66,3 +66,120 @@ def record(genre: str, reason: str, spotify_url: str | None = None,
             (ws, genre, reason, dossier, spotify_url, ytmusic_url, "delivered",
              datetime.now(timezone.utc).isoformat()))
     return ws
+
+
+def notify(title: str, subtitle: str, message: str) -> None:
+    """Notificacion nativa de macOS."""
+    import subprocess
+
+    def esc(s: str) -> str:
+        return s.replace("\\", "\\\\").replace('"', '\\"')
+
+    subprocess.run(
+        ["osascript", "-e",
+         f'display notification "{esc(message)}" with title "{esc(title)}" '
+         f'subtitle "{esc(subtitle)}" sound name "Glass"'],
+        capture_output=True)
+
+
+def interleave(tracks: list[Track]) -> list[Track]:
+    """Una vuelta por artista antes de repetir, para que no salgan dos seguidos del mismo."""
+    from collections import defaultdict
+
+    by: dict[str, list[Track]] = defaultdict(list)
+    for t in tracks:
+        by[t.artist].append(t)
+    order = sorted(by, key=lambda a: by[a][0].rank)
+    out = []
+    for i in range(max((len(v) for v in by.values()), default=0)):
+        for a in order:
+            if i < len(by[a]):
+                out.append(by[a][i])
+    return out
+
+
+def run(genre: str | None = None, *, n_artists: int = 22, per_artist: int = 2,
+        seed: int | None = None, min_rarity: float = 0.5, write_dossier: bool = True,
+        log=print) -> dict:
+    """El ciclo completo de la semana. Es lo que ejecuta launchd cada lunes."""
+    import json
+
+    import numpy as np
+
+    from . import features, model, select
+
+    ws = week_start()
+    with connect() as conn:
+        if conn.execute("SELECT 1 FROM weekly WHERE week_start=?", (ws,)).fetchone() and not genre:
+            log(f"La semana {ws} ya tiene género. Nada que hacer.")
+            return {"skipped": True, "week": ws}
+
+    space = features.load() if features.EMBED_PATH.exists() else features.build()
+    X, y, w, stats = select.training_set(space)
+    post = model.fit(X, y, w) if len(y) else model.fit(np.zeros((0, space.matrix.shape[1])), np.zeros(0))
+
+    if genre:
+        metrics = {"eleccion": "manual"}
+        if genre not in space.index:
+            raise ValueError(f"No existe el género '{genre}'")
+        mu, sd = post.predict(space.vec(genre)[None, :])
+        metrics |= {"rareza": float(space.rarity[space.index[genre]]),
+                    "prediccion": float(mu[0]), "incertidumbre": float(sd[0]),
+                    "novedad": 0.0, "puente": []}
+    else:
+        cands = select.pick(space, post, min_rarity=min_rarity, seed=seed, n_candidates=1)
+        if not cands:
+            raise RuntimeError("El modelo no encontró candidatos.")
+        c = cands[0]
+        genre = c.genre
+        metrics = {"eleccion": "modelo", "rareza": c.rarity, "prediccion": c.mean,
+                   "incertidumbre": c.sd, "novedad": c.novelty,
+                   "puente": [g for g, _ in c.nearest_known]}
+    log(f"género de la semana: {genre}")
+
+    log("armando la playlist...")
+    tracks = interleave(build_tracks(genre, n_artists=n_artists, per_artist=per_artist))
+    if not tracks:
+        raise RuntimeError(f"No se encontró ni un tema de '{genre}' en Spotify.")
+
+    desc = (f"Género de la semana del {ws}. Rareza {metrics.get('rareza',0):.2f}. "
+            f"Los artistas más representativos del género según Every Noise at Once.")
+    name = f"sonda · {genre}"
+
+    spotify_url = ytmusic_url = None
+    try:
+        from .sources import spotify
+        spotify_url = spotify.create_playlist(name, desc, [t.uri for t in tracks], public=False)
+        log(f"Spotify: {spotify_url}")
+    except Exception as e:
+        log(f"Spotify falló: {e}")
+
+    try:
+        from .sources import ytmusic
+        yt = ytmusic.client()
+        ids = []
+        for t in tracks:
+            r = yt.search(f"{t.artist} {t.title}", filter="songs", limit=1)
+            if r:
+                ids.append(r[0]["videoId"])
+        if ids:
+            ytmusic_url = ytmusic.create_playlist(name, desc, ids)
+            log(f"YouTube Music: {ytmusic_url} ({len(ids)}/{len(tracks)} temas)")
+    except Exception as e:
+        log(f"YouTube Music falló: {e}")
+
+    path = None
+    if write_dossier:
+        try:
+            from . import dossier
+            log("escribiendo el dossier con Claude...")
+            path = dossier.generate(genre, metrics, spotify_url, ytmusic_url, week=ws)
+            log(f"dossier: {path}")
+        except Exception as e:
+            log(f"El dossier falló: {e}")
+
+    record(genre, json.dumps(metrics, ensure_ascii=False), spotify_url, ytmusic_url, path)
+    notify("sonda · género de la semana", genre,
+           f"{len(tracks)} temas listos. Rareza {metrics.get('rareza',0):.2f}.")
+    return {"week": ws, "genre": genre, "tracks": len(tracks), "spotify": spotify_url,
+            "ytmusic": ytmusic_url, "dossier": path, "metrics": metrics}

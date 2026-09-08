@@ -381,13 +381,33 @@ def import_ytmusic() -> None:
 
 
 @app.command()
-def week() -> None:
+def week(json_out: bool = typer.Option(False, "--json", help="Salida en JSON, para la app nativa")) -> None:
     """La semana en curso: genero, playlists y estado."""
+    import json as _json
+
     db.init()
     from .weekly import week_start
 
     with db.connect() as conn:
         row = conn.execute("SELECT * FROM weekly WHERE week_start=?", (week_start(),)).fetchone()
+        rating = None
+        extra: dict = {}
+        if row:
+            r = conn.execute(
+                "SELECT rating FROM ratings WHERE genre=? ORDER BY created_at DESC LIMIT 1",
+                (row["genre"],)).fetchone()
+            rating = r["rating"] if r else None
+            g = conn.execute(
+                "SELECT r, g, b, example_label, preview_url FROM genres WHERE name=?",
+                (row["genre"],)).fetchone()
+            if g:
+                extra = {"color": [g["r"], g["g"], g["b"]],
+                         "example": (g["example_label"] or "").replace("&quot;", '"').removeprefix("e.g. "),
+                         "preview_url": g["preview_url"]}
+
+    if json_out:
+        print(_json.dumps((dict(row) | {"rating": rating} | extra) if row else {}, ensure_ascii=False))
+        return
     if not row:
         console.print("Esta semana no tiene genero. Corre [bold]sonda next[/bold].")
         return
@@ -399,3 +419,160 @@ def week() -> None:
     if row["dossier"]:
         console.print(f"  dossier        {row['dossier']}")
     console.print(f"  estado         {row['status']}")
+
+
+@app.command("run-week")
+def run_week(
+    genre: str = typer.Option(None, help="Forzar un genero en vez de dejar que elija el modelo"),
+    seed: int = typer.Option(None, help="Semilla para reproducir la eleccion"),
+    min_rarity: float = typer.Option(0.5, help="Filtro duro de rareza"),
+    no_dossier: bool = typer.Option(False, help="No generar el dossier con Claude"),
+    json_out: bool = typer.Option(False, "--json", help="Salida en JSON"),
+) -> None:
+    """Ciclo completo de la semana: elegir genero, crear playlists, dossier y notificar."""
+    import json as _json
+
+    from . import weekly
+
+    db.init()
+    log = (lambda *_a, **_k: None) if json_out else console.print
+    try:
+        res = weekly.run(genre=genre, seed=seed, min_rarity=min_rarity,
+                         write_dossier=not no_dossier, log=log)
+    except Exception as e:
+        if json_out:
+            print(_json.dumps({"error": str(e)}))
+            raise typer.Exit(1)
+        console.print(f"[red]Falló:[/red] {e}")
+        raise typer.Exit(1)
+    if json_out:
+        print(_json.dumps(res, ensure_ascii=False))
+    else:
+        console.print(f"\n[green]Listo[/green] · {res.get('genre')}")
+
+
+sched_app = typer.Typer(no_args_is_help=True, help="Ejecucion automatica cada semana (launchd).")
+app.add_typer(sched_app, name="schedule")
+
+
+@sched_app.command("install")
+def schedule_install(
+    weekday: int = typer.Option(1, help="0=domingo, 1=lunes ... 6=sabado"),
+    hour: int = typer.Option(9, help="Hora (0-23)"),
+    minute: int = typer.Option(0, help="Minuto"),
+) -> None:
+    """Instala el agente que corre el ciclo cada semana."""
+    from . import schedule
+
+    path = schedule.install(weekday, hour, minute)
+    dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"]
+    console.print(f"[green]Instalado[/green] · cada {dias[weekday]} a las {hour:02d}:{minute:02d}")
+    console.print(f"[dim]{path}[/dim]")
+
+
+@sched_app.command("uninstall")
+def schedule_uninstall() -> None:
+    """Quita el agente."""
+    from . import schedule
+
+    console.print("[green]Desinstalado[/green]" if schedule.uninstall() else "No estaba instalado.")
+
+
+@sched_app.command("status")
+def schedule_status() -> None:
+    """Estado del agente."""
+    from . import schedule
+
+    for k, v in schedule.status().items():
+        console.print(f"  {k:<12} {v}")
+
+
+@app.command()
+def history(
+    limit: int = typer.Option(20, help="Cuantas semanas"),
+    json_out: bool = typer.Option(False, "--json", help="Salida en JSON, para la app nativa"),
+) -> None:
+    """Las semanas anteriores y como las calificaste."""
+    import json as _json
+
+    db.init()
+    with db.connect() as conn:
+        rows = [dict(r) for r in conn.execute(
+            """SELECT w.*, (SELECT rating FROM ratings r WHERE r.genre = w.genre
+                            ORDER BY created_at DESC LIMIT 1) AS rating
+               FROM weekly w ORDER BY week_start DESC LIMIT ?""", (limit,))]
+    if json_out:
+        print(_json.dumps(rows, ensure_ascii=False))
+        return
+    if not rows:
+        console.print("Todavia no hay semanas. Corre [bold]sonda run-week[/bold].")
+        return
+    t = Table("semana", "genero", "rating", "spotify")
+    for r in rows:
+        t.add_row(r["week_start"], r["genre"],
+                  f"{r['rating']:+.1f}" if r["rating"] is not None else "—",
+                  "si" if r["spotify_url"] else "no")
+    console.print(t)
+
+
+@app.command("genres")
+def genres_cmd(
+    query: str = typer.Argument(..., help="Texto a buscar en el nombre del genero"),
+    limit: int = typer.Option(15, help="Cuantos mostrar"),
+) -> None:
+    """Busca generos por nombre. Util para calificar algo que escuchaste por tu cuenta."""
+    db.init()
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT name, font_size FROM genres WHERE name LIKE ? ORDER BY font_size DESC LIMIT ?",
+            (f"%{query}%", limit)).fetchall()
+    if not rows:
+        console.print(f"Ningun genero contiene '{query}'.")
+        return
+    for r in rows:
+        console.print(f"  {r['name']}")
+
+
+app_app = typer.Typer(no_args_is_help=True, help="App nativa de la barra de menus.")
+app.add_typer(app_app, name="app")
+
+
+@app_app.command("install")
+def app_install(
+    open_app: bool = typer.Option(True, "--open/--no-open", help="Abrirla al terminar"),
+) -> None:
+    """Compila Sonda.app y la instala en ~/Applications."""
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from .config import HOME, ensure_dirs
+
+    ensure_dirs()
+    # La app necesita saber donde vive el CLI para poder llamarlo.
+    binary = Path(sys.executable).parent / "sonda"
+    (HOME / "cli_path").write_text(str(binary))
+
+    root = Path(__file__).resolve().parent.parent / "macapp"
+    if not (root / "build.sh").exists():
+        console.print(f"[red]No encuentro macapp/ en {root}[/red]")
+        raise typer.Exit(1)
+
+    with console.status("Compilando Sonda.app..."):
+        r = subprocess.run(["/bin/zsh", str(root / "build.sh")], capture_output=True, text=True)
+    if r.returncode != 0:
+        console.print(f"[red]La compilacion fallo:[/red]\n{r.stderr[-800:]}")
+        raise typer.Exit(1)
+
+    dest = Path("~/Applications").expanduser()
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / "Sonda.app"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(root / "dist" / "Sonda.app", target)
+    console.print(f"[green]Instalada[/green] · {target}")
+
+    if open_app:
+        subprocess.run(["open", str(target)])
+        console.print("[dim]Busca el icono de ondas en la barra de menus.[/dim]")
