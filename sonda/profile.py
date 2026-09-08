@@ -8,7 +8,6 @@ genero y por cuanto lo escuchas.
 from __future__ import annotations
 
 import math
-import re
 import unicodedata
 from dataclasses import dataclass
 
@@ -20,9 +19,15 @@ KNOWN_THRESHOLD = 0.08
 
 
 def norm(name: str) -> str:
-    s = unicodedata.normalize("NFKD", name.lower())
+    """Normaliza para comparar nombres de artista entre fuentes.
+
+    Conserva alfanumericos Unicode, no solo ASCII: si se filtra a [a-z0-9], todo nombre
+    en chino, cirilico o japones colapsa a la cadena vacia y acaba coincidiendo con
+    cualquier otro. Ese bug hacia que el perfil dijera "escuchas lezginka y hokkien pop".
+    """
+    s = unicodedata.normalize("NFKD", name.casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", "", s)
+    return "".join(c for c in s if c.isalnum())
 
 
 @dataclass
@@ -45,7 +50,7 @@ def affinities() -> dict[str, GenreAffinity]:
 
     # afinidad por artista: log del playcount, normalizada a 0..1
     heard = {}
-    logs = {norm(r["artist"]): math.log1p(r["pc"]) for r in listens}
+    logs = {k: math.log1p(r["pc"]) for r in listens if (k := norm(r["artist"]))}
     top = max(logs.values()) or 1.0
     for k, v in logs.items():
         heard[k] = v / top
