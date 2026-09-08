@@ -367,3 +367,35 @@ def auth_ytmusic_browser(
     res = yt.search("Radiohead", filter="artists", limit=1)
     console.print(f"[green]OK[/green] · YouTube Music responde · prueba: "
                   f"{res[0]['artist'] if res else 'sin resultados'}")
+
+
+@app.command("import-ytmusic")
+def import_ytmusic() -> None:
+    """Importa tu historial de reproduccion de YouTube Music."""
+    from .sources import ytmusic
+
+    db.init()
+    with console.status("Importando historial de YouTube Music..."):
+        n = ytmusic.import_history()
+    console.print(f"[green]{n}[/green] filas importadas.")
+
+
+@app.command()
+def week() -> None:
+    """La semana en curso: genero, playlists y estado."""
+    db.init()
+    from .weekly import week_start
+
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM weekly WHERE week_start=?", (week_start(),)).fetchone()
+    if not row:
+        console.print("Esta semana no tiene genero. Corre [bold]sonda next[/bold].")
+        return
+    console.print(f"[bold cyan]{row['genre']}[/bold cyan]  [dim]semana del {row['week_start']}[/dim]")
+    if row["spotify_url"]:
+        console.print(f"  Spotify        {row['spotify_url']}")
+    if row["ytmusic_url"]:
+        console.print(f"  YouTube Music  {row['ytmusic_url']}")
+    if row["dossier"]:
+        console.print(f"  dossier        {row['dossier']}")
+    console.print(f"  estado         {row['status']}")
