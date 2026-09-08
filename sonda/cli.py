@@ -339,3 +339,31 @@ def survey(
                 break
             console.print(f"  [red]?[/red] {sv.SCALE_HELP}")
     console.print(f"\n[green]{done}[/green] generos calificados. Corre [bold]sonda next[/bold].")
+
+
+@auth_app.command("ytmusic-browser")
+def auth_ytmusic_browser(
+    file: str = typer.Option(None, help="Archivo con las cabeceras copiadas (si no, se pegan por stdin)"),
+) -> None:
+    """YouTube Music por cabeceras del navegador. Es la via que funciona; el OAuth de
+    Google da 400 en el endpoint interno de YouTube Music (bug conocido de ytmusicapi).
+
+    Como obtenerlas: abre music.youtube.com con tu sesion, DevTools (Cmd+Opt+I) -> Network,
+    filtra por 'browse', recarga, clic derecho en una peticion POST a /youtubei/v1/browse
+    -> Copy -> Copy request headers. Pega aqui y termina con Ctrl+D.
+    """
+    import sys
+    from pathlib import Path
+
+    from .sources import ytmusic
+
+    if file:
+        raw = Path(file).read_text()
+    else:
+        console.print("[dim]Pega las cabeceras y termina con Ctrl+D:[/dim]")
+        raw = sys.stdin.read()
+    ytmusic.setup_browser(raw)
+    yt = ytmusic.client()
+    res = yt.search("Radiohead", filter="artists", limit=1)
+    console.print(f"[green]OK[/green] · YouTube Music responde · prueba: "
+                  f"{res[0]['artist'] if res else 'sin resultados'}")

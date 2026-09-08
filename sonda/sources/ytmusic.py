@@ -15,6 +15,7 @@ from ..config import HOME, ensure_dirs, secret, set_secret
 from ..db import connect
 
 OAUTH_PATH = HOME / "ytmusic_oauth.json"
+BROWSER_PATH = HOME / "ytmusic_browser.json"
 
 
 class YTMusicError(RuntimeError):
@@ -67,11 +68,33 @@ def poll_for_token(client_id: str, client_secret: str, device_code: str,
     raise YTMusicError("Se agoto el tiempo esperando la autorizacion.")
 
 
+def setup_browser(headers_raw: str) -> None:
+    """Autenticacion por cabeceras del navegador.
+
+    Es la via que funciona: el OAuth de dispositivo obtiene un token valido para la
+    YouTube Data API, pero el endpoint interno de YouTube Music lo rechaza con un 400
+    (bug conocido de ytmusicapi, issues #676/#677). Las cabeceras hay que copiarlas a
+    mano porque las cookies que hacen falta son HttpOnly y ninguna pagina puede leerlas.
+    """
+    from ytmusicapi import setup as yt_setup
+
+    ensure_dirs()
+    if "__Secure-3PAPISID" not in headers_raw:
+        raise YTMusicError(
+            "Esas cabeceras no sirven: falta la cookie __Secure-3PAPISID. "
+            "Copia las de una peticion POST a /youtubei/v1/browse estando dentro de tu cuenta.")
+    yt_setup(filepath=str(BROWSER_PATH), headers_raw=headers_raw)
+    BROWSER_PATH.chmod(0o600)
+
+
 def client():
+    """Prefiere la sesion de navegador; cae a OAuth si es lo unico que hay."""
     from ytmusicapi import OAuthCredentials, YTMusic
 
+    if BROWSER_PATH.exists():
+        return YTMusic(str(BROWSER_PATH))
     if not OAUTH_PATH.exists():
-        raise YTMusicError("Sin sesion de YouTube Music. Corre: sonda auth ytmusic")
+        raise YTMusicError("Sin sesion de YouTube Music. Corre: sonda auth ytmusic-browser")
     cid, cs = secret("ytmusic_client_id"), secret("ytmusic_client_secret")
     if not cid or not cs:
         raise YTMusicError("Faltan las credenciales de Google Cloud para YouTube Music.")
