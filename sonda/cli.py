@@ -132,14 +132,22 @@ def auth_show() -> None:
 
 
 @app.command("import")
-def import_cmd(source: str = typer.Argument("lastfm", help="lastfm")) -> None:
+def import_cmd(source: str = typer.Argument("lastfm", help="lastfm | spotify")) -> None:
     """Importa tu historial de escucha."""
     from .config import secret
     from .sources import lastfm
 
     db.init()
+    if source == "spotify":
+        from .sources import spotify
+
+        with console.status("Importando tu historial de Spotify..."):
+            counts = spotify.import_profile()
+        console.print(f"[green]{counts.pop('filas')}[/green] filas importadas · "
+                      + " · ".join(f"{k}: {v}" for k, v in counts.items()))
+        return
     if source != "lastfm":
-        raise typer.BadParameter("Por ahora solo 'lastfm'.")
+        raise typer.BadParameter("Fuentes: lastfm, spotify")
     user = secret("lastfm_user")
     if not user:
         raise typer.BadParameter("Corre primero: sonda auth lastfm")
@@ -247,3 +255,86 @@ def rate(genre: str, rating: float = typer.Argument(..., help="-1.0 (odio) a 1.0
             (genre, rating, "manual", note or None, datetime.now(timezone.utc).isoformat()),
         )
     console.print(f"[green]Anotado[/green] · {genre} = {rating:+.1f}")
+
+
+@auth_app.command("spotify")
+def auth_spotify(
+    client_id: str = typer.Option(None, help="Solo si aun no lo has guardado"),
+    client_secret: str = typer.Option(None, help="Solo si aun no lo has guardado"),
+    no_browser: bool = typer.Option(False, help="Imprime la URL en vez de abrir el navegador"),
+) -> None:
+    """Autoriza tu cuenta de Spotify (Authorization Code + PKCE, servidor local)."""
+    from .config import set_secret
+    from .sources import spotify
+
+    if client_id:
+        set_secret("spotify_client_id", client_id)
+    if client_secret:
+        set_secret("spotify_client_secret", client_secret)
+    console.print(f"[dim]Redirect URI que debe estar registrada en tu app: {spotify.REDIRECT}[/dim]")
+    name = spotify.authorize(open_browser=not no_browser)
+    console.print(f"[green]OK[/green] · sesion de Spotify para [bold]{name}[/bold]")
+
+
+@auth_app.command("ytmusic")
+def auth_ytmusic(
+    client_id: str = typer.Option(..., help="Client ID de Google Cloud (tipo 'TVs and Limited Input devices')"),
+    client_secret: str = typer.Option(..., help="Client secret correspondiente"),
+) -> None:
+    """Autoriza YouTube Music. Te dara un codigo para pegar en google.com/device."""
+    from .sources import ytmusic
+
+    ytmusic.setup(client_id, client_secret)
+    console.print("[green]OK[/green] · sesion de YouTube Music guardada")
+
+
+@app.command()
+def survey(
+    n: int = typer.Option(25, help="Cuantos generos calificar"),
+    min_rarity: float = typer.Option(0.25, help="0 = incluye mainstream, 1 = solo rarezas"),
+    seed: int = typer.Option(None, help="Semilla para reproducir la seleccion"),
+    no_audio: bool = typer.Option(False, help="No reproducir los previews"),
+) -> None:
+    """Calibracion: escucha 30s de generos que cubren todo el mapa y califica."""
+    from . import features, profile, survey as sv
+
+    space = features.load() if features.EMBED_PATH.exists() else features.build()
+    with db.connect() as conn:
+        already = {r["genre"] for r in conn.execute("SELECT DISTINCT genre FROM ratings")}
+    picks = sv.choose(space, n=n, min_rarity=min_rarity,
+                      exclude=already | profile.known_genres(), seed=seed)
+    qs = sv.questions(picks)
+    if not qs:
+        console.print("[yellow]No quedan generos por calificar con ese filtro.[/yellow]")
+        return
+
+    console.print(f"[bold]{len(qs)} generos[/bold] elegidos para cubrir el mapa entero.")
+    console.print(f"[dim]{sv.SCALE_HELP}[/dim]\n")
+
+    done = 0
+    for i, q in enumerate(qs, 1):
+        proc = None
+        while True:
+            console.print(f"[bold cyan]{i}/{len(qs)}[/bold cyan]  [bold]{q.genre}[/bold]"
+                          + (f"   [dim]{q.example}[/dim]" if q.example else ""))
+            if proc is None and not no_audio and q.preview_url:
+                proc = sv.play(q.preview_url)
+                if proc is None:
+                    console.print("[dim](sin preview disponible)[/dim]")
+            ans = typer.prompt("  ", default="s", show_default=False).strip().lower()
+            if proc:
+                proc.terminate()
+                proc = None
+            if ans == "q":
+                console.print(f"\n[green]{done}[/green] calificados.")
+                return
+            if ans == "r":
+                continue
+            if ans == "s":
+                break
+            if ans in sv.SCALE:
+                sv.record(q.genre, sv.SCALE[ans])
+                done += 1
+                break
+            console.print(f"  [red]?[/red] {sv.SCALE_HELP}")
+    console.print(f"\n[green]{done}[/green] generos calificados. Corre [bold]sonda next[/bold].")

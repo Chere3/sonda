@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS genres (
     font_size       REAL NOT NULL,   -- % ; proxy de popularidad del genero
     example_track   TEXT,            -- spotify track id del ejemplo
     example_label   TEXT,            -- 'e.g. Artista "Cancion"'
+    preview_url     TEXT,            -- mp3 de 30s del ejemplo
     artists_scraped INTEGER NOT NULL DEFAULT 0
 );
 

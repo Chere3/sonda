@@ -24,7 +24,7 @@ BASE = "https://everynoise.com"
 # Un bloque por item: <div id=itemN ... style="color: #rrggbb; top: Npx; left: Npx; font-size: N%"
 # ... title="e.g. ..." >NOMBRE<a class=navlink href="HREF"
 ITEM = re.compile(
-    r'<div id=item\d+[^>]*?'
+    r'<div id=item\d+(?P<pre>[^>]*?)'
     r'style="color: #(?P<hex>[0-9a-fA-F]{6}); top: (?P<top>-?\d+)px; left: (?P<left>-?\d+)px; '
     r'font-size: (?P<size>[\d.]+)%"'
     r'(?P<mid>.*?)>(?P<label>[^<]*)<a class=navlink href="(?P<href>[^"]+)"',
@@ -34,6 +34,7 @@ TRACK = re.compile(r'playx\(&quot;([A-Za-z0-9]+)&quot;')
 TITLE = re.compile(r'title="([^"]*)"')
 ARTIST_ID = re.compile(r'artistprofile\.html\?id=([A-Za-z0-9]+)')
 GENRE_SLUG = re.compile(r'engenremap-([^.]+)\.html')
+PREVIEW = re.compile(r'preview_url="([^"]+)"')
 
 
 @dataclass
@@ -48,6 +49,7 @@ class Genre:
     font_size: float
     example_track: str | None
     example_label: str | None
+    preview_url: str | None
 
 
 @dataclass
@@ -70,6 +72,7 @@ def _items(html: str):
             "g": int(hexcolor[2:4], 16),
             "b": int(hexcolor[4:6], 16),
             "mid": m.group("mid"),
+            "pre": m.group("pre"),
         }
 
 
@@ -93,6 +96,7 @@ def parse_map(html: str) -> list[Genre]:
                 font_size=it["size"],
                 example_track=track.group(1) if track else None,
                 example_label=title.group(1) if title else None,
+                preview_url=(PREVIEW.search(it["pre"]).group(1) if PREVIEW.search(it["pre"]) else None),
             )
         )
     return out
@@ -130,16 +134,18 @@ async def sync_map(refresh: bool = False) -> int:
     genres = parse_map(html)
     with connect() as conn:
         conn.executemany(
-            """INSERT INTO genres (name, slug, x, y, r, g, b, font_size, example_track, example_label)
-               VALUES (?,?,?,?,?,?,?,?,?,?)
+            """INSERT INTO genres (name, slug, x, y, r, g, b, font_size, example_track, example_label, preview_url)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(name) DO UPDATE SET
                  slug=excluded.slug, x=excluded.x, y=excluded.y,
                  r=excluded.r, g=excluded.g, b=excluded.b,
                  font_size=excluded.font_size,
                  example_track=excluded.example_track,
-                 example_label=excluded.example_label""",
+                 example_label=excluded.example_label,
+                 preview_url=excluded.preview_url""",
             [
-                (g.name, g.slug, g.x, g.y, g.r, g.g, g.b, g.font_size, g.example_track, g.example_label)
+                (g.name, g.slug, g.x, g.y, g.r, g.g, g.b, g.font_size, g.example_track,
+                 g.example_label, g.preview_url)
                 for g in genres
             ],
         )
