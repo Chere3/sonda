@@ -25,16 +25,27 @@ def _binary() -> str:
     return str(candidate if candidate.exists() else Path(sys.argv[0]).resolve())
 
 
-def install(weekday: int = 1, hour: int = 9, minute: int = 0) -> str:
-    """weekday: 0=domingo, 1=lunes ... 6=sabado (convencion de launchd)."""
+def install(weekday: int = 1, hour: int = 9, minute: int = 0, retries: bool = True) -> str:
+    """weekday: 0=domingo, 1=lunes ... 6=sabado (convencion de launchd).
+
+    Con `retries` se programan dos disparos extra (esa misma tarde y el dia siguiente).
+    El proyecto vive en un disco externo: si no esta montado a la hora prevista, el
+    ejecutable no existe y la semana se perderia. `run-week` es idempotente -- si la
+    semana ya tiene genero no hace nada --, asi que disparar de mas es gratis.
+    """
     ensure_dirs()
     LOGS.mkdir(parents=True, exist_ok=True)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
 
+    intervals = [{"Weekday": weekday, "Hour": hour, "Minute": minute}]
+    if retries:
+        intervals.append({"Weekday": weekday, "Hour": 19, "Minute": 0})
+        intervals.append({"Weekday": (weekday + 1) % 7, "Hour": 13, "Minute": 0})
+
     plist = {
         "Label": LABEL,
         "ProgramArguments": [_binary(), "run-week"],
-        "StartCalendarInterval": {"Weekday": weekday, "Hour": hour, "Minute": minute},
+        "StartCalendarInterval": intervals,
         "StandardOutPath": str(LOGS / "sonda.log"),
         "StandardErrorPath": str(LOGS / "sonda.err.log"),
         "RunAtLoad": False,

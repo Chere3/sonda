@@ -447,7 +447,7 @@ def run_week(
         raise typer.Exit(1)
     if json_out:
         print(_json.dumps(res, ensure_ascii=False))
-    else:
+    elif not res.get("skipped"):
         console.print(f"\n[green]Listo[/green] · {res.get('genre')}")
 
 
