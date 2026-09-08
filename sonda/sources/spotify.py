@@ -203,15 +203,37 @@ def search_track(query: str) -> dict | None:
     return items[0] if items else None
 
 
-def top_tracks_of_artist(artist_id: str, market: str = "MX", n: int = 3) -> list[dict]:
-    data = _req("GET", f"/artists/{artist_id}/top-tracks?market={market}")
-    return data.get("tracks", [])[:n]
+def tracks_of_artist(name: str, artist_id: str, n: int = 3) -> list[dict]:
+    """Temas de un artista, por relevancia.
+
+    /artists/{id}/top-tracks devuelve 403 para apps nuevas, asi que se usa /search con el
+    filtro artist: y se descartan los resultados cuyo id de artista no coincide -- buscar
+    por nombre trae homonimos y colaboraciones que no son del artista que pedimos.
+    """
+    q = urllib.parse.quote(f'artist:"{name}"')
+    data = _req("GET", f"/search?q={q}&type=track&limit=10")
+    out = []
+    for t in data.get("tracks", {}).get("items", []):
+        if any(a["id"] == artist_id for a in t["artists"]):
+            out.append(t)
+        if len(out) >= n:
+            break
+    return out
+
+
+def add_items(playlist_id: str, uris: list[str]) -> None:
+    """Anade temas en tandas de 100.
+
+    El endpoint es /items: /playlists/{id}/tracks quedo deprecado en el rediseno de
+    febrero de 2026 (el mismo que renombro tracks -> items en las respuestas) y responde 403.
+    """
+    for i in range(0, len(uris), 100):
+        _req("POST", f"/playlists/{playlist_id}/items", json={"uris": uris[i:i + 100]})
 
 
 def create_playlist(name: str, description: str, uris: list[str], public: bool = False) -> str:
     """Crea la playlist y devuelve su URL. Endpoint verificado: POST /me/playlists."""
     pl = _req("POST", "/me/playlists", json={
         "name": name, "description": description[:300], "public": public})
-    for i in range(0, len(uris), 100):
-        _req("POST", f"/playlists/{pl['id']}/tracks", json={"uris": uris[i:i + 100]})
+    add_items(pl["id"], uris)
     return pl["external_urls"]["spotify"]
