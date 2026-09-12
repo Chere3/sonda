@@ -286,7 +286,7 @@ private struct EmptyWeekView: View {
                 .foregroundStyle(.tertiary)
             Text("Esta semana no tiene género")
                 .font(.system(size: 13, weight: .medium))
-            Text("El agente corre cada lunes a las 9:00,\no puedes lanzarlo ahora.")
+            Text("El agente corre cada viernes a las 9:00,\no puedes lanzarlo ahora.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

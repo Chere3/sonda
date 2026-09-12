@@ -26,7 +26,7 @@ Descubrir música se volvió más difícil. No porque los algoritmos empeoraran,
 
 La receta clásica de construir un recomendador sobre *danceability*, *energy* y *valence* está muerta. Este proyecto toma el camino contrario: reconstruye un espacio de géneros con lo que sigue siendo alcanzable y le pone encima un modelo pequeño y honesto.
 
-El resultado es un ritual semanal. Cada lunes elige un género que nunca has escuchado, arma la playlist en Spotify **y** en YouTube Music, te escribe un informe explicando por qué eligió ese género para ti, y te pide que lo califiques. Tu calificación mueve el modelo entero.
+El resultado es un ritual semanal. Cada viernes elige un género que nunca has escuchado, arma la playlist en Spotify **y** en YouTube Music, te escribe un informe explicando por qué eligió ese género para ti, y te pide que lo califiques. Tu calificación mueve el modelo entero.
 
 ## Cómo funciona
 
@@ -119,7 +119,7 @@ sonda run-week                      # elige género, arma ambas playlists y escr
 ### Automatización y app
 
 ```bash
-sonda schedule install   # lunes 09:00, con reintentos lunes 19:00 y martes 13:00
+sonda schedule install   # viernes 09:00, con reintentos viernes 19:00 y sábado 13:00
 sonda app install        # app nativa en la barra de menús
 ```
 

@@ -203,6 +203,20 @@ def search_track(query: str) -> dict | None:
     return items[0] if items else None
 
 
+def search_artist(name: str) -> str | None:
+    """Id del artista cuyo nombre coincide exactamente (sin distinguir mayusculas).
+
+    Buscar por nombre trae homonimos ('Dissection' y 'Dissection (Lithuania)'), de ahi
+    la comparacion estricta en vez de quedarse con el primer resultado.
+    """
+    q = urllib.parse.quote(name)
+    data = _req("GET", f"/search?q={q}&type=artist&limit=10")
+    for a in data.get("artists", {}).get("items", []):
+        if a["name"].casefold() == name.casefold():
+            return a["id"]
+    return None
+
+
 def tracks_of_artist(name: str, artist_id: str, n: int = 3) -> list[dict]:
     """Temas de un artista, por relevancia.
 

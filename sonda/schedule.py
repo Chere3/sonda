@@ -1,5 +1,8 @@
 """Agente de launchd que ejecuta el ciclo semanal.
 
+Corre los viernes porque es el dia de lanzamientos de la industria (los "New Music Friday"
+desde 2015): el genero nuevo llega junto con la musica nueva.
+
 Se usa StartCalendarInterval en vez de un intervalo fijo porque launchd, si el Mac estaba
 dormido a la hora prevista, lanza el trabajo en cuanto despierta. Con un intervalo se
 perderia la semana.
@@ -25,10 +28,12 @@ def _binary() -> str:
     return str(candidate if candidate.exists() else Path(sys.argv[0]).resolve())
 
 
-def install(weekday: int = 1, hour: int = 9, minute: int = 0, retries: bool = True) -> str:
+def install(weekday: int = 5, hour: int = 9, minute: int = 0, retries: bool = True) -> str:
     """weekday: 0=domingo, 1=lunes ... 6=sabado (convencion de launchd).
 
     Con `retries` se programan dos disparos extra (esa misma tarde y el dia siguiente).
+    Ojo: la semana de `weekly` empieza en viernes, asi que con weekday=4 (jueves) el
+    reintento del dia siguiente caeria en otra semana y elegiria un segundo genero.
     El proyecto vive en un disco externo: si no esta montado a la hora prevista, el
     ejecutable no existe y la semana se perderia. `run-week` es idempotente -- si la
     semana ya tiene genero no hace nada --, asi que disparar de mas es gratis.

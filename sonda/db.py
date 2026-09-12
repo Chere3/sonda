@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS ratings (
 
 -- Una fila por semana: que se recomendo y que paso.
 CREATE TABLE IF NOT EXISTS weekly (
-    week_start   TEXT PRIMARY KEY,   -- lunes ISO
+    week_start   TEXT PRIMARY KEY,   -- viernes (ver weekly.week_start)
     genre        TEXT NOT NULL,
     reason       TEXT,               -- por que lo eligio el modelo (json)
     dossier      TEXT,               -- ruta al md generado

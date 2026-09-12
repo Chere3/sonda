@@ -3,7 +3,8 @@
 La playlist no es una busqueda por nombre de genero: se construye desde los artistas que
 Every Noise considera mas representativos del genero (rank 1 = mas central), tomando sus
 temas mas escuchados en Spotify. Asi la playlist define el genero por su centro, no por
-lo que un buscador crea que significa la etiqueta.
+lo que un buscador crea que significa la etiqueta. Al final se anaden artistas que no
+estan en la pagina pero si en el genero segun varios recomendadores (ver expand.py).
 """
 from __future__ import annotations
 
@@ -22,8 +23,14 @@ class Track:
 
 
 def week_start(d: date | None = None) -> str:
+    """El viernes mas reciente (incluido hoy si es viernes).
+
+    La semana empieza en viernes y no en lunes ISO porque el genero cambia con los
+    lanzamientos ("New Music Friday"): un genero elegido a mano un lunes pertenece a la
+    semana del viernes anterior y no bloquea el siguiente disparo del agente.
+    """
     d = d or date.today()
-    return (d - timedelta(days=d.weekday())).isoformat()
+    return (d - timedelta(days=(d.weekday() - 4) % 7)).isoformat()
 
 
 def genre_artists(genre: str, limit: int = 30) -> list[tuple[str, str]]:
@@ -35,11 +42,12 @@ def genre_artists(genre: str, limit: int = 30) -> list[tuple[str, str]]:
 
 
 def build_tracks(genre: str, n_artists: int = 20, per_artist: int = 2,
-                 market: str = "MX", progress=None) -> list[Track]:
+                 extra: list[tuple[str, str]] = (), market: str = "MX", progress=None) -> list[Track]:
+    """`extra` son (nombre, spotify_id) fuera de la pagina; van despues de los centrales."""
     from .sources import spotify
 
     out: list[Track] = []
-    for i, (name, sid) in enumerate(genre_artists(genre, n_artists), 1):
+    for i, (name, sid) in enumerate(genre_artists(genre, n_artists) + list(extra), 1):
         try:
             tops = spotify.tracks_of_artist(name, sid, n=per_artist)
         except spotify.SpotifyError:
@@ -98,10 +106,10 @@ def interleave(tracks: list[Track]) -> list[Track]:
     return out
 
 
-def run(genre: str | None = None, *, n_artists: int = 22, per_artist: int = 2,
+def run(genre: str | None = None, *, n_artists: int = 22, per_artist: int = 2, n_extra: int = 10,
         seed: int | None = None, min_rarity: float = 0.5, write_dossier: bool = True,
         log=print) -> dict:
-    """El ciclo completo de la semana. Es lo que ejecuta launchd cada lunes."""
+    """El ciclo completo de la semana. Es lo que ejecuta launchd cada viernes."""
     import json
 
     import numpy as np
@@ -137,13 +145,25 @@ def run(genre: str | None = None, *, n_artists: int = 22, per_artist: int = 2,
                    "puente": [g for g, _ in c.nearest_known]}
     log(f"género de la semana: {genre}")
 
+    from .sources import ytmusic
+    try:
+        ytmusic.ensure_session(log)
+    except Exception as e:
+        log(f"YouTube Music sin sesión: {e}")
+
     log("armando la playlist...")
-    tracks = interleave(build_tracks(genre, n_artists=n_artists, per_artist=per_artist))
+    extra = []
+    if n_extra:
+        from . import expand
+        extra = expand.expand(genre, space, n=n_extra, log=log)
+        if extra:
+            log(f"fuera de la página: {', '.join(a for a, _ in extra)}")
+    tracks = interleave(build_tracks(genre, n_artists=n_artists, per_artist=per_artist, extra=extra))
     if not tracks:
         raise RuntimeError(f"No se encontró ni un tema de '{genre}' en Spotify.")
 
     desc = (f"Género de la semana del {ws}. Rareza {metrics.get('rareza',0):.2f}. "
-            f"Los artistas más representativos del género según Every Noise at Once.")
+            f"Artistas centrales según Every Noise at Once, más afines vía Last.fm y YouTube Music.")
     name = f"sonda · {genre}"
 
     spotify_url = ytmusic_url = None

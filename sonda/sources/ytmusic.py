@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 from ..config import HOME, ensure_dirs, secret, set_secret
 from ..db import connect
 
 OAUTH_PATH = HOME / "ytmusic_oauth.json"
 BROWSER_PATH = HOME / "ytmusic_browser.json"
+DIA_PROFILES = Path("~/Library/Application Support/Dia/User Data").expanduser()
+BROWSERS = ("chrome", "brave", "arc", "edge", "vivaldi", "firefox")
 
 
 class YTMusicError(RuntimeError):
@@ -74,16 +77,88 @@ def setup_browser(headers_raw: str) -> None:
     YouTube Data API, pero el endpoint interno de YouTube Music lo rechaza con un 400
     (bug conocido de ytmusicapi, issues #676/#677). Las cabeceras hay que copiarlas a
     mano porque las cookies que hacen falta son HttpOnly y ninguna pagina puede leerlas.
+
+    Hay que copiarlas desde una ventana de incognito: YouTube rota las cookies de las
+    pestanas abiertas y con ello invalida la copia; la sesion de incognito, cerrada sin
+    hacer logout, no se rota y dura meses. Copiadas del navegador normal duraron un dia.
     """
     from ytmusicapi import setup as yt_setup
 
     ensure_dirs()
+    headers_raw = headers_raw.strip()
+    # Basta con pegar el valor de la cookie: ytmusicapi solo mira `authorization` para
+    # decidir que es una sesion de navegador y recalcula el SAPISIDHASH en cada peticion.
+    if not headers_raw.lower().startswith("cookie:") and "\ncookie:" not in headers_raw.lower():
+        headers_raw = f"cookie: {headers_raw}"
+    if "authorization:" not in headers_raw.lower():
+        headers_raw += "\nauthorization: SAPISIDHASH marcador"
+    if "x-goog-authuser:" not in headers_raw.lower():
+        headers_raw += "\nx-goog-authuser: 0"
     if "__Secure-3PAPISID" not in headers_raw:
         raise YTMusicError(
             "Esas cabeceras no sirven: falta la cookie __Secure-3PAPISID. "
             "Copia las de una peticion POST a /youtubei/v1/browse estando dentro de tu cuenta.")
     yt_setup(filepath=str(BROWSER_PATH), headers_raw=headers_raw)
     BROWSER_PATH.chmod(0o600)
+
+
+def account_name() -> str:
+    """Nombre de la cuenta; falla si YouTube trata la sesion como deslogueada.
+
+    `search` responde igual sin sesion, asi que no sirve para validar las cabeceras:
+    con ella una copia invalida pasaba la comprobacion y fallaba dias despues en launchd.
+    """
+    try:
+        return client().get_account_info()["accountName"]
+    except Exception as e:
+        raise YTMusicError(
+            "YouTube Music trata esa sesión como deslogueada. Copia las cabeceras desde "
+            "una ventana de incógnito (ver `sonda auth ytmusic-browser --help`).") from e
+
+
+def _browser_cookies():
+    """(nombre, funcion que devuelve las cookies de youtube.com) por navegador, Dia primero."""
+    import rookiepy
+
+    for db in sorted(DIA_PROFILES.glob("*/Cookies")):
+        yield f"Dia/{db.parent.name}", lambda db=db: rookiepy.chromium_based(str(db), ["youtube.com"])
+    for name in BROWSERS:
+        yield name, lambda name=name: getattr(rookiepy, name)(["youtube.com"])
+
+
+def refresh_from_browser(log=print) -> str:
+    """Lee las cookies de youtube.com del navegador y las guarda como sesion. Devuelve la cuenta.
+
+    Las cabeceras pegadas a mano desde el navegador normal caducan en un dia porque YouTube
+    las rota en las pestanas abiertas; el almacen del navegador siempre tiene la copia
+    vigente. rookiepy descifra el almacen (la clave vive en el Llavero: la primera vez macOS
+    pide permiso). Dia no esta en la lista de rookiepy, por eso se lee por ruta. Se prueba
+    cada navegador hasta que YouTube acepte la sesion.
+    """
+    for name, read in _browser_cookies():
+        try:
+            cookies = read()
+        except Exception:
+            continue
+        if not {"__Secure-3PAPISID", "SID"} <= {c["name"] for c in cookies}:
+            continue
+        setup_browser("; ".join(f"{c['name']}={c['value']}" for c in cookies))
+        try:
+            who = account_name()
+        except YTMusicError:
+            continue
+        log(f"sesión de YouTube Music leída de {name}: {who}")
+        return who
+    raise YTMusicError("Ningún navegador instalado tiene sesión de YouTube Music.")
+
+
+def ensure_session(log=print) -> None:
+    """Si YouTube rechaza la sesion guardada (o no la hay), la relee del navegador."""
+    try:
+        account_name()
+    except YTMusicError:
+        log("la sesión de YouTube Music no vale; la releo del navegador...")
+        refresh_from_browser(log)
 
 
 def client():

@@ -33,7 +33,7 @@ So the classic "build a recommender on danceability, energy and valence" recipe 
 This project takes the opposite route: it reconstructs a genre space from what's still
 reachable, and puts a small, honest model on top of it.
 
-The result is a weekly ritual. Every Monday it picks a genre you have never heard, builds a
+The result is a weekly ritual. Every Friday it picks a genre you have never heard, builds a
 playlist on Spotify *and* YouTube Music, writes you a briefing explaining why it chose that
 genre for you, and asks you to rate it. Your rating moves the whole model.
 
@@ -187,7 +187,7 @@ sonda rate "genre" 0.8 --note "why"
 ### Weekly automation
 
 ```bash
-sonda schedule install  # Monday 09:00, retries Monday 19:00 and Tuesday 13:00
+sonda schedule install  # Friday 09:00, retries Friday 19:00 and Saturday 13:00
 ```
 
 Uses launchd's `StartCalendarInterval`, not an interval: if the Mac is asleep at the scheduled

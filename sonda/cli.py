@@ -346,29 +346,36 @@ def survey(
 @auth_app.command("ytmusic-browser")
 def auth_ytmusic_browser(
     file: str = typer.Option(None, help="Archivo con las cabeceras copiadas (si no, se pegan por stdin)"),
+    auto: bool = typer.Option(False, "--auto", help="Leer las cookies del navegador (Dia, Chrome, Brave...) en vez de pegarlas"),
 ) -> None:
     """YouTube Music por cabeceras del navegador. Es la via que funciona; el OAuth de
     Google da 400 en el endpoint interno de YouTube Music (bug conocido de ytmusicapi).
 
-    Como obtenerlas: abre music.youtube.com con tu sesion, DevTools (Cmd+Opt+I) -> Network,
-    filtra por 'browse', recarga, clic derecho en una peticion POST a /youtubei/v1/browse
-    -> Copy -> Copy request headers. Pega aqui y termina con Ctrl+D.
+    Con --auto se leen del almacen de cookies del navegador; es lo mismo que hace run-week
+    solo cuando YouTube rechaza la sesion guardada.
+
+    Como obtenerlas: abre una ventana de INCOGNITO, entra a music.youtube.com con tu cuenta,
+    DevTools (Cmd+Opt+I) -> Network, filtra por 'browse', recarga, clic derecho en una
+    peticion POST a /youtubei/v1/browse -> Copy -> Copy request headers. Pega aqui y termina
+    con Ctrl+D. Tambien vale pegar solo el valor de la cookie (la cabecera `cookie:`).
+    Luego cierra la ventana de incognito SIN cerrar sesion. Si las copias de tu navegador
+    normal, YouTube las rota en cuanto sigues usandolo y en un dia dejan de servir.
     """
     import sys
     from pathlib import Path
 
     from .sources import ytmusic
 
+    if auto:
+        ytmusic.refresh_from_browser(log=console.print)
+        return
     if file:
         raw = Path(file).read_text()
     else:
         console.print("[dim]Pega las cabeceras y termina con Ctrl+D:[/dim]")
         raw = sys.stdin.read()
     ytmusic.setup_browser(raw)
-    yt = ytmusic.client()
-    res = yt.search("Radiohead", filter="artists", limit=1)
-    console.print(f"[green]OK[/green] · YouTube Music responde · prueba: "
-                  f"{res[0]['artist'] if res else 'sin resultados'}")
+    console.print(f"[green]OK[/green] · sesión de YouTube Music de {ytmusic.account_name()}")
 
 
 @app.command("import-ytmusic")
@@ -459,7 +466,7 @@ app.add_typer(sched_app, name="schedule")
 
 @sched_app.command("install")
 def schedule_install(
-    weekday: int = typer.Option(1, help="0=domingo, 1=lunes ... 6=sabado"),
+    weekday: int = typer.Option(5, help="0=domingo, 1=lunes ... 5=viernes, 6=sabado"),
     hour: int = typer.Option(9, help="Hora (0-23)"),
     minute: int = typer.Option(0, help="Minuto"),
 ) -> None:

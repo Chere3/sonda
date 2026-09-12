@@ -39,7 +39,7 @@ Issues = "https://github.com/Chere3/sonda/issues"
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "matplotlib>=3.8"]
 spotify = ["spotipy>=2.24"]
-ytmusic = ["ytmusicapi>=1.10"]
+ytmusic = ["ytmusicapi>=1.10", "rookiepy>=0.5"]
 
 [project.scripts]
 sonda = "sonda.cli:app"
