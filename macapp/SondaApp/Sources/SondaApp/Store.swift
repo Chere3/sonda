@@ -11,6 +11,12 @@ final class Store: ObservableObject {
     @Published var statusLine = ""
 
     private var player: Process?
+    /// Día en que ya se intentó armar la semana sola; evita reintentar en bucle si falla.
+    private var autoRunDay: String?
+
+    /// Carga al arrancar y no al abrir el menú: si el Mac estaba apagado el viernes,
+    /// launchd se salta el disparo y la semana sólo se arma si la app lo nota.
+    init() { reload() }
 
     var accent: Color {
         guard let c = week.color, c.count == 3 else { return .accentColor }
@@ -23,15 +29,26 @@ final class Store: ObservableObject {
             week = try SondaCLI.decode(Week.self, ["week", "--json"])
             history = try SondaCLI.decode([HistoryEntry].self, ["history", "--json", "--limit", "12"])
             error = nil
+            catchUp()
         } catch {
             self.error = error.localizedDescription
         }
     }
 
+    /// Si la semana en curso no tiene género, corre el ciclo, una vez al día como mucho.
+    private func catchUp() {
+        let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current,
+                                                formatOptions: .withFullDate)
+        guard week.isEmpty, !busy, autoRunDay != today else { return }
+        autoRunDay = today
+        runWeek()
+    }
+
     func rate(_ value: Double) {
         guard let genre = week.genre else { return }
         do {
-            try SondaCLI.run(["rate", genre, String(value)])
+            // "--" porque un rating negativo ("-0.9") se leería como una opción.
+            try SondaCLI.run(["rate", "--", genre, String(value)])
             reload()
         } catch {
             self.error = error.localizedDescription

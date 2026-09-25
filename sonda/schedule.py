@@ -5,7 +5,8 @@ desde 2015): el genero nuevo llega junto con la musica nueva.
 
 Se usa StartCalendarInterval en vez de un intervalo fijo porque launchd, si el Mac estaba
 dormido a la hora prevista, lanza el trabajo en cuanto despierta. Con un intervalo se
-perderia la semana.
+perderia la semana. Si estaba apagado, launchd no recupera el disparo: por eso RunAtLoad
+corre el ciclo en cada inicio de sesion (es idempotente) y la app lo intenta al abrirse.
 """
 from __future__ import annotations
 
@@ -53,7 +54,7 @@ def install(weekday: int = 5, hour: int = 9, minute: int = 0, retries: bool = Tr
         "StartCalendarInterval": intervals,
         "StandardOutPath": str(LOGS / "sonda.log"),
         "StandardErrorPath": str(LOGS / "sonda.err.log"),
-        "RunAtLoad": False,
+        "RunAtLoad": True,
         "EnvironmentVariables": {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")},
     }
     with PLIST.open("wb") as fh:
