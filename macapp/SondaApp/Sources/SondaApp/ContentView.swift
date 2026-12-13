@@ -5,7 +5,9 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if store.week.isEmpty {
+            if store.showGraph {
+                GraphView()
+            } else if store.week.isEmpty {
                 EmptyWeekView()
             } else {
                 WeekHeader()
@@ -22,7 +24,7 @@ struct ContentView: View {
             }
             Footer()
         }
-        .frame(width: 380, height: store.week.isEmpty ? 280 : 560)
+        .frame(width: 380, height: store.week.isEmpty && !store.showGraph ? 280 : 560)
         .background(.regularMaterial)
         .onAppear { store.reload() }
     }
@@ -198,18 +200,18 @@ private struct LinkRow: View {
 
 // MARK: - Calificación
 
+private let ratingOptions: [(String, Double)] = [
+    ("no", -0.9), ("meh", -0.4), ("neutral", 0.0), ("me gusta", 0.6), ("me encanta", 1.0),
+]
+
 private struct RatingRow: View {
     @EnvironmentObject var store: Store
-
-    private let options: [(String, Double)] = [
-        ("no", -0.9), ("meh", -0.4), ("neutral", 0.0), ("me gusta", 0.6), ("me encanta", 1.0),
-    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionLabel("CALIFICAR")
             HStack(spacing: 5) {
-                ForEach(options, id: \.0) { option in
+                ForEach(ratingOptions, id: \.0) { option in
                     RatingChip(label: option.0, value: option.1,
                                selected: store.week.rating == option.1, tint: store.accent) {
                         store.rate(option.1)
@@ -258,14 +260,24 @@ private struct HistorySection: View {
                 HStack {
                     Text(entry.genre).font(.system(size: 11)).lineLimit(1)
                     Spacer()
-                    if let r = entry.rating {
-                        Text((r >= 0 ? "+" : "") + String(format: "%.1f", r))
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(r > 0 ? store.accent : .secondary)
-                    } else {
-                        Text("sin calificar").font(.system(size: 9)).foregroundStyle(.tertiary)
+                    Menu {
+                        ForEach(ratingOptions, id: \.0) { option in
+                            Button(option.0) { store.rate(option.1, genre: entry.genre) }
+                        }
+                    } label: {
+                        if let r = entry.rating {
+                            Text((r >= 0 ? "+" : "") + String(format: "%.1f", r))
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(r > 0 ? store.accent : .secondary)
+                        } else {
+                            Text("calificar").font(.system(size: 9)).foregroundStyle(.tertiary)
+                        }
                     }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Calificar este género")
                 }
                 .padding(.vertical, 1)
             }
@@ -326,6 +338,13 @@ private struct Footer: View {
                 .disabled(store.busy)
 
                 Spacer()
+
+                Button(action: store.toggleGraph) {
+                    Image(systemName: store.showGraph ? "xmark" : "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.borderless)
+                .help(store.showGraph ? "Volver a la semana" : "Mapa de tu gusto")
 
                 Button { store.reload() } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 10))

@@ -93,3 +93,27 @@ struct HistoryEntry: Decodable, Identifiable {
         case weekStart = "week_start", genre, rating, spotifyURL = "spotify_url"
     }
 }
+
+/// Salida de `sonda graph --json`: x/y ya vienen calculadas en 0..1.
+struct TasteGraph: Decodable {
+    var nodes: [GraphNode] = []
+    var links: [GraphLink] = []
+}
+
+struct GraphNode: Decodable {
+    var name: String
+    var feedback: Double
+    var explicit: Bool
+    var cluster: Int
+    var x: Double
+    var y: Double
+    var color: [Int]
+}
+
+struct GraphLink: Decodable {
+    var source: Int
+    var target: Int
+    var similarity: Double
+    var strength: Double
+    var feedback: Double
+}

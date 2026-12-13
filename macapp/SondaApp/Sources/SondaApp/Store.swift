@@ -9,6 +9,8 @@ final class Store: ObservableObject {
     @Published var busy = false
     @Published var error: String?
     @Published var statusLine = ""
+    @Published var graph = TasteGraph()
+    @Published var showGraph = false
 
     private var player: Process?
     /// Día en que ya se intentó armar la semana sola; evita reintentar en bucle si falla.
@@ -44,8 +46,9 @@ final class Store: ObservableObject {
         runWeek()
     }
 
-    func rate(_ value: Double) {
-        guard let genre = week.genre else { return }
+    /// Sin `genre` califica la semana en curso; con él, una semana anterior del historial.
+    func rate(_ value: Double, genre: String? = nil) {
+        guard let genre = genre ?? week.genre else { return }
         do {
             // "--" porque un rating negativo ("-0.9") se leería como una opción.
             try SondaCLI.run(["rate", "--", genre, String(value)])
@@ -71,6 +74,21 @@ final class Store: ObservableObject {
                 self?.statusLine = ""
                 if let message { self?.error = message }
                 self?.reload()
+            }
+        }
+    }
+
+    /// El mapa sólo se calcula al abrirlo: carga el espacio de géneros y tarda un segundo.
+    func toggleGraph() {
+        showGraph.toggle()
+        guard showGraph else { return }
+        Task.detached { [weak self] in
+            let result = Result { try SondaCLI.decode(TasteGraph.self, ["graph", "--json"]) }
+            await MainActor.run { [weak self] in
+                switch result {
+                case .success(let g): self?.graph = g
+                case .failure(let e): self?.error = e.localizedDescription
+                }
             }
         }
     }

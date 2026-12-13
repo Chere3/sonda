@@ -585,3 +585,24 @@ def app_install(
     if open_app:
         subprocess.run(["open", str(target)])
         console.print("[dim]Busca el icono de ondas en la barra de menus.[/dim]")
+
+
+@app.command()
+def graph(json_out: bool = typer.Option(False, "--json", help="Salida en JSON, para la app nativa")) -> None:
+    """Mapa de los generos con feedback: enlaces por parecido, grupos y fuerza segun tu feedback."""
+    import json as _json
+
+    from . import features
+    from . import graph as _graph
+
+    db.init()
+    space = features.load() if features.EMBED_PATH.exists() else features.build()
+    fb = _graph.feedback()
+    g = _graph.build(space, fb, _graph.colors(list(fb)))
+    if json_out:
+        print(_json.dumps(g, ensure_ascii=False))
+        return
+    for c in sorted({n["cluster"] for n in g["nodes"]}):
+        members = [n for n in g["nodes"] if n["cluster"] == c]
+        console.print(f"[bold]grupo {c + 1}[/bold]  " + ", ".join(
+            f"{n['name']} ({n['feedback']:+.1f})" for n in members))

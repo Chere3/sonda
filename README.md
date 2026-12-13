@@ -207,6 +207,12 @@ sonda app install
 SwiftUI, built with SwiftPM — no Xcode required. It tints itself with the color Every Noise
 assigns to the week's genre, and holds no logic of its own: it asks the CLI for JSON.
 
+The footer button opens a **taste map**: every genre you have feedback on (explicit ratings,
+plus up to 40 inferred from your history, drawn dashed), each linked to its 3 nearest
+neighbours in the genre space and grouped into clusters. A link's strength is similarity ×
+how strong your feedback is on both ends; green links mean you like that region, red that you
+don't. `sonda graph` prints the same clusters in the terminal.
+
 ## Architecture
 
 ```mermaid
