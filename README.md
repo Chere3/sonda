@@ -213,6 +213,17 @@ neighbours in the genre space and grouped into clusters. A link's strength is si
 how strong your feedback is on both ends; green links mean you like that region, red that you
 don't. `sonda graph` prints the same clusters in the terminal.
 
+### Sending your picks to another machine
+
+```bash
+sonda auth diego-os --host you@server   # saves the SSH target and sends once
+sonda push                              # send again by hand
+```
+
+After `run-week`, `rate` and `survey`, sonda sends your weekly picks and ratings over SSH to
+`diego-os music receive`. No notes, briefings, listening history or secrets leave the Mac. Without a target nothing is
+sent.
+
 ## Architecture
 
 ```mermaid

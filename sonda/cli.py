@@ -118,6 +118,39 @@ def auth_lastfm(user: str = typer.Option(..., help="Tu usuario de Last.fm"),
     console.print(f"[green]OK[/green] · {info['name']} · {info['playcount']:,} scrobbles")
 
 
+@auth_app.command("diego-os")
+def auth_diego_os(host: str = typer.Option(..., help="usuario@maquina donde corre diego-os")) -> None:
+    """Guarda el destino SSH y hace un primer envio."""
+    from .config import set_secret
+
+    set_secret("diego_os_ssh", host)
+    push_cmd()
+
+
+@app.command("export")
+def export_cmd() -> None:
+    """El JSON que se envia a diego-os."""
+    import json as _json
+
+    from . import diego_os
+
+    db.init()
+    print(_json.dumps(diego_os.build(), ensure_ascii=False))
+
+
+@app.command("push")
+def push_cmd() -> None:
+    """Envia elecciones y ratings a diego-os."""
+    from . import diego_os
+
+    db.init()
+    try:
+        console.print(f"[green]Enviado[/green] · {diego_os.push()}")
+    except RuntimeError as e:
+        console.print(f"[red]Falló:[/red] {e}")
+        raise typer.Exit(1) from e
+
+
 @auth_app.command("show")
 def auth_show() -> None:
     """Que credenciales hay configuradas (sin mostrar los valores)."""
@@ -257,6 +290,9 @@ def rate(genre: str, rating: float = typer.Argument(..., help="-1.0 (odio) a 1.0
             (genre, rating, "manual", note or None, datetime.now(UTC).isoformat()),
         )
     console.print(f"[green]Anotado[/green] · {genre} = {rating:+.1f}")
+    from .diego_os import push_quietly
+
+    push_quietly()
 
 
 @auth_app.command("spotify")
@@ -298,6 +334,8 @@ def survey(
     no_audio: bool = typer.Option(False, help="No reproducir los previews"),
 ) -> None:
     """Calibracion: escucha 30s de generos que cubren todo el mapa y califica."""
+    from .diego_os import push_quietly
+
     from . import features, profile
     from . import survey as sv
 
@@ -330,6 +368,7 @@ def survey(
                 proc = None
             if ans == "q":
                 console.print(f"\n[green]{done}[/green] calificados.")
+                push_quietly()
                 return
             if ans == "r":
                 continue
@@ -341,6 +380,7 @@ def survey(
                 break
             console.print(f"  [red]?[/red] {sv.SCALE_HELP}")
     console.print(f"\n[green]{done}[/green] generos calificados. Corre [bold]sonda next[/bold].")
+    push_quietly()
 
 
 @auth_app.command("ytmusic-browser")
@@ -454,6 +494,10 @@ def run_week(
             raise typer.Exit(1) from e
         console.print(f"[red]Falló:[/red] {e}")
         raise typer.Exit(1) from e
+    # Tambien cuando la semana ya estaba: es lo que mantiene fresco el envio a diego-os.
+    from .diego_os import push_quietly
+
+    push_quietly()
     if json_out:
         print(_json.dumps(res, ensure_ascii=False))
     elif not res.get("skipped"):
