@@ -334,10 +334,9 @@ def survey(
     no_audio: bool = typer.Option(False, help="No reproducir los previews"),
 ) -> None:
     """Calibracion: escucha 30s de generos que cubren todo el mapa y califica."""
-    from .diego_os import push_quietly
-
     from . import features, profile
     from . import survey as sv
+    from .diego_os import push_quietly
 
     space = features.load() if features.EMBED_PATH.exists() else features.build()
     with db.connect() as conn:
